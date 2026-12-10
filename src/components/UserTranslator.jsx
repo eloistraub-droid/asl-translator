@@ -4,7 +4,7 @@ import { polishEnglish } from '../utils/grammarPolisher.js';
 import { useHandTracker } from '../utils/handTracker.js';
 import CameraStage from './CameraStage.jsx';
 
-export default function UserTranslator({ signs, configured }) {
+export default function UserTranslator({ signs }) {
   const [cameraOn, setCameraOn] = useState(false);
   const [words, setWords] = useState([]);
   const [sentence, setSentence] = useState('');
@@ -55,12 +55,6 @@ export default function UserTranslator({ signs, configured }) {
         <button className="button secondary" onClick={() => setSentence(polishEnglish(words))} disabled={!words.length}>Polish to English</button>
         <button className="button ghost" onClick={removeLast} disabled={!words.length}>Backspace</button>
         <button className="button ghost" onClick={clear} disabled={!words.length}>Clear text</button>
-      </div>
-      <div className="vocabulary">
-        <div><p className="eyebrow">SHARED DICTIONARY</p><h2>Supported signs <span>{signs.length}</span></h2></div>
-        {!configured ? <p>Connect Firebase to load the shared dictionary.</p> : signs.length ?
-          <div className="word-list">{signs.map((sign) => <span className="word-pill" key={sign.id}>{sign.word}</span>)}</div> :
-          <p>No signs have been saved yet. An admin can train the first one.</p>}
       </div>
     </section>
   );
