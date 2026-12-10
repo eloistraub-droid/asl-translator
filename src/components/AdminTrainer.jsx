@@ -1,0 +1,109 @@
+import { useRef, useState } from 'react';
+import { deleteSign, login, logout, saveSign } from '../firebase.js';
+import { makeFeature } from '../utils/classifier.js';
+import { useHandTracker } from '../utils/handTracker.js';
+import CameraStage from './CameraStage.jsx';
+
+const SAMPLE_COUNT = 15;
+const CAPTURE_INTERVAL = 1000 / (SAMPLE_COUNT - 1);
+
+export default function AdminTrainer({ signs, user, adminUid, configured }) {
+  const [cameraOn, setCameraOn] = useState(false);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [word, setWord] = useState('');
+  const [samples, setSamples] = useState([]);
+  const [handCount, setHandCount] = useState(0);
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+  const captureRef = useRef(null);
+  const isAdmin = Boolean(user && adminUid && user.uid === adminUid);
+
+  const tracker = useHandTracker(cameraOn && isAdmin, (hands) => {
+    const capture = captureRef.current;
+    if (!capture) return;
+    const now = performance.now();
+    if (now - capture.started > 5000) {
+      captureRef.current = null;
+      setMessage('Capture timed out. Hold the sign in view and try again.');
+      return;
+    }
+    if (now < capture.started + capture.vectors.length * CAPTURE_INTERVAL) return;
+    const feature = makeFeature(hands);
+    if (!feature) return;
+    if (capture.handCount && feature.handCount !== capture.handCount) return;
+    capture.handCount = feature.handCount;
+    capture.vectors.push(feature.vector);
+    setSamples([...capture.vectors]);
+    setHandCount(feature.handCount);
+    if (capture.vectors.length === SAMPLE_COUNT) {
+      captureRef.current = null;
+      setMessage(`Captured ${SAMPLE_COUNT} samples from ${feature.handCount} hand${feature.handCount === 1 ? '' : 's'}. Ready to save.`);
+    }
+  });
+
+  async function submitLogin(event) {
+    event.preventDefault();
+    setMessage('');
+    try {
+      await login(email, password);
+      setPassword('');
+    } catch (error) {
+      setMessage(error.message || 'Sign-in failed.');
+    }
+  }
+
+  function startCapture() {
+    setSamples([]);
+    setHandCount(0);
+    setMessage('Hold your sign steady for about one second.');
+    captureRef.current = { started: performance.now(), vectors: [], handCount: 0 };
+  }
+
+  async function submitSign(event) {
+    event.preventDefault();
+    if (!isAdmin || samples.length !== SAMPLE_COUNT || !word.trim()) return;
+    setBusy(true);
+    setMessage('Saving sign…');
+    try {
+      await saveSign(word, handCount, samples);
+      setSamples([]);
+      setHandCount(0);
+      setWord('');
+      setMessage('Sign saved to the shared dictionary.');
+    } catch (error) {
+      setMessage(error.message || 'Could not save sign. Check Firestore rules.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function removeSign(sign) {
+    if (!window.confirm(`Delete “${sign.word}” from the shared dictionary?`)) return;
+    setBusy(true);
+    setMessage('Deleting sign…');
+    try {
+      await deleteSign(sign.id);
+      setMessage('Sign deleted.');
+    } catch (error) {
+      setMessage(error.message || 'Could not delete sign.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!configured) return <section className="workspace"><p className="eyebrow">TRAINING STUDIO</p><h1>Connect Firebase first</h1><p>Copy <code>.env.example</code> to <code>.env</code>, add your Firebase web app values, and restart the development server.</p></section>;
+  if (!user) return <section className="workspace auth-card"><p className="eyebrow">TRAINING STUDIO</p><h1>Admin sign in</h1><p>Use the Firebase Authentication account designated as the admin.</p><form onSubmit={submitLogin} className="form-stack"><label>Email<input type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} required /></label><label>Password<input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required /></label><button className="button primary">Sign in</button></form>{message && <p className="feedback" role="alert">{message}</p>}</section>;
+  if (!isAdmin) return <section className="workspace auth-card"><p className="eyebrow">TRAINING STUDIO</p><h1>Admin access needed</h1><p>This account is signed in, but its UID does not match <code>VITE_ADMIN_UID</code>. Check the setup instructions.</p><button className="button secondary" onClick={logout}>Sign out</button></section>;
+
+  return (
+    <section className="workspace">
+      <div className="section-heading"><div><p className="eyebrow">TRAINING STUDIO</p><h1>Teach a new sign.</h1><p>Record a steady one- or two-hand sign, label it, and save it for everyone.</p></div><button className="button secondary" onClick={logout}>Sign out</button></div>
+      <div className="admin-grid">
+        <div><CameraStage tracker={tracker}><div className="capture-badge">{samples.length} / {SAMPLE_COUNT} frames</div></CameraStage><div className="toolbar"><button className={cameraOn ? 'button secondary' : 'button primary'} onClick={() => { setCameraOn((on) => !on); captureRef.current = null; setSamples([]); }}>{cameraOn ? 'Stop camera' : 'Start camera'}</button><button className="button primary" onClick={startCapture} disabled={tracker.status !== 'ready' || Boolean(captureRef.current)}>Record sign</button></div></div>
+        <div className="panel"><p className="eyebrow">STEP 02 / LABEL & SAVE</p><h2>What does it mean?</h2><form onSubmit={submitSign} className="form-stack"><label>English word or short phrase<input value={word} onChange={(event) => setWord(event.target.value)} maxLength={60} placeholder="e.g. Thank you" required /></label><p className="hint">Record {SAMPLE_COUNT} frames with the same number of hands. Keep both hands visible for two-hand signs.</p><button className="button primary" disabled={busy || samples.length !== SAMPLE_COUNT || !word.trim()}>Save sign to cloud</button></form>{message && <p className="feedback" role="status">{message}</p>}</div>
+      </div>
+      <div className="vocabulary"><div><p className="eyebrow">MANAGE VOCABULARY</p><h2>Saved signs <span>{signs.length}</span></h2></div>{signs.length ? <div className="sign-table">{signs.map((sign) => <div className="sign-row" key={sign.id}><strong>{sign.word}</strong><span>{sign.handCount || 1} hand{sign.handCount === 2 ? 's' : ''} · {sign.samples?.length || 0} samples</span><button className="text-button" disabled={busy} onClick={() => removeSign(sign)}>Delete</button></div>)}</div> : <p>No signs saved yet.</p>}</div>
+    </section>
+  );
+}
