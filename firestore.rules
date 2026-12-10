@@ -11,7 +11,7 @@ service cloud.firestore {
         && request.resource.data.word.size() <= 60
         && request.resource.data.handCount in [1, 2]
         && request.resource.data.samples is list
-        && request.resource.data.samples.size() in [3, 15]
+        && request.resource.data.samples.size() in [5, 15]
         && request.resource.data.createdAt == request.time;
       allow delete: if request.auth != null && request.auth.uid == '8nFQ20WSboOOMHI7sJkTP6CpLg42';
       allow update: if false;
