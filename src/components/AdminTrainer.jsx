@@ -130,7 +130,10 @@ export default function AdminTrainer({ signs, user, adminUid, configured }) {
   if (!configured) return <section className="workspace"><p className="eyebrow">TRAINING STUDIO</p><h1>Connect Firebase first</h1><p>Copy <code>.env.example</code> to <code>.env</code>, add your Firebase web app values, and restart the development server.</p></section>;
   if (!user) return <section className="workspace auth-card"><p className="eyebrow">TRAINING STUDIO</p><h1>Admin sign in</h1><p>Use the Firebase Authentication account designated as the admin.</p><form onSubmit={submitLogin} className="form-stack"><label>Email<input type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} required /></label><label>Password<input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required /></label><button className="button primary">Sign in</button></form>{message && <p className="feedback" role="alert">{message}</p>}</section>;
   if (!isAdmin) return <section className="workspace auth-card"><p className="eyebrow">TRAINING STUDIO</p><h1>Admin access needed</h1><p>This account is signed in, but its UID does not match <code>VITE_ADMIN_UID</code>. Check the setup instructions.</p><button className="button secondary" onClick={logout}>Sign out</button></section>;
-  if (showML) return <ABCTrainer onBack={() => setShowML(false)} />;
+  if (showML) return <ABCTrainer onBack={() => setShowML(false)} onSaved={(count) => {
+    setShowML(false);
+    setMessage(`Saved fingerspelling training for ${count} ${count === 1 ? 'letter' : 'letters'}. Open Fingerspell to try it.`);
+  }} />;
 
   return (
     <section className="workspace">

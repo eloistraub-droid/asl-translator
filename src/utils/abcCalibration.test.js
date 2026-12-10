@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizeAlphabetHand } from './alphabetModel.js';
-import { predictCalibratedLetter, predictFingerspelling } from './abcCalibration.js';
+import { motionSignature, predictCalibratedLetter, predictFingerspelling, predictMotionLetter } from './abcCalibration.js';
 
 const hand = (axis, handedness = 'Right') => ({
   handedness,
@@ -21,4 +21,17 @@ test('a close example can supply the letter for the trained hand', () => {
 
 test('matching falls back when the examples do not distinguish two letters', () => {
   assert.equal(predictCalibratedLetter(hand('y'), { ...examples, C: examples.B }), null);
+});
+
+test('motion training recognizes a learned path and rejects a stationary hand', () => {
+  const path = (direction) => Array.from({ length: 23 }, (_, i) => ({
+    time: i * 50,
+    hand: { landmarks: hand('x').landmarks.map((point) => ({ ...point, y: direction * i })) },
+  }));
+  const signature = motionSignature(path(1), 'J');
+  assert.equal(signature.length, 20);
+  const training = { J: [signature, signature, signature] };
+  assert.equal(predictMotionLetter(path(1), training)?.word, 'J');
+  assert.equal(predictMotionLetter(path(0), training), null);
+  assert.equal(predictMotionLetter(path(-1), training), null);
 });
