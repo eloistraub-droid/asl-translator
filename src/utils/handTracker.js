@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-const WASM_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/wasm';
+const WASM_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.3.0/wasm';
 const MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
 const COLORS = { Right: '#EF4444', Left: '#3B82F6' };
 
@@ -93,7 +93,7 @@ export function useHandTracker(enabled, onFrame) {
             // Detection uses the original camera frame. CSS mirrors video and canvas together.
             const hands = result.landmarks.map((landmarks, index) => ({
               landmarks,
-              handedness: result.handednesses?.[index]?.[0]?.categoryName || 'Unknown',
+              handedness: result.handedness?.[index]?.[0]?.categoryName || 'Unknown',
             }));
             drawHands(canvasRef.current, video, hands, HandLandmarker.HAND_CONNECTIONS);
             callbackRef.current?.(hands);
