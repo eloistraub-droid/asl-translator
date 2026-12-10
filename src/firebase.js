@@ -1,6 +1,6 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from 'firebase/auth';
-import { addDoc, collection, deleteDoc, doc, getFirestore, onSnapshot, serverTimestamp } from 'firebase/firestore';
+import { addDoc, collection, doc, getFirestore, onSnapshot, serverTimestamp, writeBatch } from 'firebase/firestore';
 
 const config = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -52,7 +52,9 @@ export function saveSign(word, handCount, samples) {
   });
 }
 
-export function deleteSign(id) {
+export function deleteSigns(ids) {
   if (!database) throw new Error('Add Firebase configuration first.');
-  return deleteDoc(doc(database, 'asl_signs', id));
+  const batch = writeBatch(database);
+  for (const id of ids) batch.delete(doc(database, 'asl_signs', id));
+  return batch.commit();
 }

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { deleteSign, login, logout, saveSign } from '../firebase.js';
+import { deleteSigns, login, logout, saveSign } from '../firebase.js';
 import { isMovingSign, makeFeature, motionVector } from '../utils/classifier.js';
 import { useHandTracker } from '../utils/handTracker.js';
 import CameraStage from './CameraStage.jsx';
@@ -14,6 +14,8 @@ export default function AdminTrainer({ signs, user, adminUid, configured }) {
   const [password, setPassword] = useState('');
   const [word, setWord] = useState('');
   const [search, setSearch] = useState('');
+  const [selectedIds, setSelectedIds] = useState(() => new Set());
+  const [deleteMessage, setDeleteMessage] = useState('');
   const [samples, setSamples] = useState([]);
   const [signType, setSignType] = useState('still');
   const [handCount, setHandCount] = useState(0);
@@ -23,6 +25,7 @@ export default function AdminTrainer({ signs, user, adminUid, configured }) {
   const isAdmin = Boolean(user && adminUid && user.uid === adminUid);
   const duplicate = word.trim() ? signs.find((sign) => normalizeLabel(sign.word) === normalizeLabel(word)) : null;
   const visibleSigns = signs.filter((sign) => normalizeLabel(sign.word).includes(normalizeLabel(search)));
+  const selectedSigns = signs.filter((sign) => selectedIds.has(sign.id));
 
   const tracker = useHandTracker(cameraOn && isAdmin, (hands) => {
     const capture = captureRef.current;
@@ -88,15 +91,35 @@ export default function AdminTrainer({ signs, user, adminUid, configured }) {
     }
   }
 
-  async function removeSign(sign) {
-    if (!window.confirm(`Delete “${sign.word}” from the shared dictionary?`)) return;
+  function toggleSelection(id, checked) {
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      if (checked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
+
+  async function removeSigns(entries) {
+    if (!isAdmin || busy || !entries.length) return;
+    const count = entries.length;
+    const prompt = count === 1
+      ? `Delete “${entries[0].word}” from the shared dictionary?`
+      : `Delete all ${count} selected signs from the shared dictionary, including any hidden by search?`;
+    if (!window.confirm(prompt)) return;
+    const ids = entries.map((sign) => sign.id);
     setBusy(true);
-    setMessage('Deleting sign…');
+    setDeleteMessage('Deleting signs…');
     try {
-      await deleteSign(sign.id);
-      setMessage('Sign deleted.');
+      await deleteSigns(ids);
+      setSelectedIds((current) => {
+        const next = new Set(current);
+        for (const id of ids) next.delete(id);
+        return next;
+      });
+      setDeleteMessage(count === 1 ? 'Sign deleted.' : `${count} signs deleted.`);
     } catch (error) {
-      setMessage(error.message || 'Could not delete sign.');
+      setDeleteMessage(`Could not delete the selected signs. ${error.message || 'Try again.'}`);
     } finally {
       setBusy(false);
     }
@@ -108,7 +131,7 @@ export default function AdminTrainer({ signs, user, adminUid, configured }) {
 
   return (
     <section className="workspace">
-      <div className="section-heading"><div><p className="eyebrow">TRAINING STUDIO</p><h1>Teach a new sign.</h1><p>Record a steady one- or two-hand sign, label it, and save it for everyone.</p></div><button className="button secondary" onClick={logout}>Sign out</button></div>
+      <div className="section-heading"><div><p className="eyebrow">TRAINING STUDIO</p><h1>Teach a new sign.</h1><p>Record a steady one- or two-hand sign, label it, and save it for everyone.</p></div><button className="button secondary" disabled={busy} onClick={() => { setSelectedIds(new Set()); setDeleteMessage(''); logout(); }}>Sign out</button></div>
       <div className="admin-grid">
         <div><CameraStage tracker={tracker}><div className="capture-badge">{samples.length} / {SAMPLE_COUNT} frames</div></CameraStage><div className="toolbar"><button className={cameraOn ? 'button secondary' : 'button primary'} onClick={() => { setCameraOn((on) => !on); captureRef.current = null; setSamples([]); }}>{cameraOn ? 'Stop camera' : 'Start camera'}</button><button className="button primary" onClick={startCapture} disabled={tracker.status !== 'ready' || Boolean(captureRef.current)}>Record sign</button></div></div>
         <div className="panel"><p className="eyebrow">STEP 02 / LABEL & SAVE</p><h2>What does it mean?</h2><div className="toolbar sign-type"><button type="button" className={signType === 'still' ? 'button secondary selected' : 'button ghost'} onClick={() => { captureRef.current = null; setSignType('still'); setSamples([]); }}>Still sign</button><button type="button" className={signType === 'moving' ? 'button secondary selected' : 'button ghost'} onClick={() => { captureRef.current = null; setSignType('moving'); setSamples([]); }}>Moving sign</button></div><form onSubmit={submitSign} className="form-stack"><label>English word or short phrase<input value={word} onChange={(event) => setWord(event.target.value)} maxLength={60} placeholder="e.g. Thank you" required /></label>{duplicate && <p className="duplicate-warning" role="alert">“{duplicate.word}” is already saved. Delete it before re-recording.</p>}<p className="hint">Choose the sign type before recording. Record {SAMPLE_COUNT} frames with the same number of hands. {signType === 'moving' ? 'Perform the full movement during the recording.' : 'Hold the hand shape steady.'}</p><button className="button primary" disabled={busy || samples.length !== SAMPLE_COUNT || !word.trim() || Boolean(duplicate)}>Save sign to cloud</button></form>{message && <p className="feedback" role="status">{message}</p>}</div>
@@ -119,7 +142,23 @@ export default function AdminTrainer({ signs, user, adminUid, configured }) {
         <label className="search-label">Search saved words or phrases
           <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Type a word to check before recording" />
         </label>
-        {visibleSigns.length ? <div className="sign-table">{visibleSigns.map((sign) => <div className="sign-row" key={sign.id}><strong>{sign.word}</strong><span>{isMovingSign(sign) ? 'Moving' : 'Still'} · {sign.handCount || 1} hand{sign.handCount === 2 ? 's' : ''} · {sign.samples?.length || 0} samples</span><button className="text-button" disabled={busy} onClick={() => removeSign(sign)}>Delete</button></div>)}</div> : <p>{signs.length ? 'No saved signs match your search.' : 'No signs saved yet.'}</p>}
+        {signs.length > 0 && <div className="toolbar selection-toolbar">
+          <button className="button secondary" disabled={busy || !selectedSigns.length} onClick={() => removeSigns(selectedSigns)}>
+            Delete selected{selectedSigns.length > 0 && ` (${selectedSigns.length})`}
+          </button>
+          {selectedSigns.length > 0 && <button className="button ghost" disabled={busy} onClick={() => setSelectedIds(new Set())}>Clear selection</button>}
+        </div>}
+        {visibleSigns.length ? <div className="sign-table">
+          {visibleSigns.map((sign) => <div className="sign-row" key={sign.id}>
+            <label className="sign-selection">
+              <input type="checkbox" checked={selectedIds.has(sign.id)} disabled={busy} onChange={(event) => toggleSelection(sign.id, event.target.checked)} />
+              <strong>{sign.word}</strong>
+            </label>
+            <span>{isMovingSign(sign) ? 'Moving' : 'Still'} · {sign.handCount || 1} hand{sign.handCount === 2 ? 's' : ''} · {sign.samples?.length || 0} samples</span>
+            <button className="text-button" aria-label={`Delete ${sign.word}`} disabled={busy} onClick={() => removeSigns([sign])}>Delete</button>
+          </div>)}
+        </div> : <p>{signs.length ? 'No saved signs match your search.' : 'No signs saved yet.'}</p>}
+        {deleteMessage && <p className="feedback" role="status">{deleteMessage}</p>}
       </div>
     </section>
   );
