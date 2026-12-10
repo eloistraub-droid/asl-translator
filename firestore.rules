@@ -3,9 +3,8 @@ service cloud.firestore {
   match /databases/{database}/documents {
     match /asl_signs/{signId} {
       allow read: if true;
-      // Replace the placeholder with your Firebase Authentication user's UID.
       allow create: if request.auth != null
-        && request.auth.uid == 'REPLACE_WITH_ADMIN_UID'
+        && request.auth.uid == '8nFQ20WSboOOMHI7sJkTP6CpLg42'
         && request.resource.data.keys().hasOnly(['word', 'handCount', 'samples', 'createdAt'])
         && request.resource.data.word is string
         && request.resource.data.word.size() > 0
@@ -14,7 +13,7 @@ service cloud.firestore {
         && request.resource.data.samples is list
         && request.resource.data.samples.size() == 15
         && request.resource.data.createdAt == request.time;
-      allow delete: if request.auth != null && request.auth.uid == 'REPLACE_WITH_ADMIN_UID';
+      allow delete: if request.auth != null && request.auth.uid == '8nFQ20WSboOOMHI7sJkTP6CpLg42';
       allow update: if false;
     }
   }

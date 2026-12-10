@@ -31,7 +31,6 @@ jobs:
         run: npm run build
         env:
           GITHUB_PAGES: 'true'
-          VITE_ADMIN_UID: ${{ vars.VITE_ADMIN_UID }}
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
