@@ -21,6 +21,8 @@ Recognition covers trained **static** signs. Moving signs, facial grammar, and f
 
 ## Verify and deploy
 
-Run `npm test` and `npm run build`. To deploy, connect this folder to Vercel or Netlify as a Vite project, set the same `VITE_*` environment variables in that host, and use `npm run build` with `dist` as the output directory. Add your deployed domain to Firebase Authentication → Settings → Authorized domains. Verify the published Firestore rules before sharing the URL. No server function is required.
+Run `npm test` and `npm run build`. The repository deploys to GitHub Pages on each push to `main`. In GitHub, open **Settings → Pages** and set **Build and deployment → Source** to **GitHub Actions**. The site URL is `https://eloistraub-droid.github.io/asl-translator/` after a successful deployment.
+
+To enable the shared dictionary on GitHub Pages, add the values from `.env` as repository variables under **Settings → Secrets and variables → Actions → Variables** (the `VITE_FIREBASE_*` fields and `VITE_ADMIN_UID`). Re-run the **Deploy to GitHub Pages** workflow. Add `eloistraub-droid.github.io` to Firebase Authentication → Settings → Authorized domains and publish `firestore.rules` in Firebase Console. These web configuration values are public in the built app; Firestore rules control who can write. No server function is required.
 
 If the app shows a setup banner, check `.env` and restart the dev server. If sign-in works but saving fails, check that `VITE_ADMIN_UID` and both UIDs in the published Firestore rules match the Authentication user's UID.
