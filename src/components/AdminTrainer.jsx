@@ -4,7 +4,7 @@ import { makeFeature } from '../utils/classifier.js';
 import { useHandTracker } from '../utils/handTracker.js';
 import CameraStage from './CameraStage.jsx';
 
-const SAMPLE_COUNT = 5;
+const SAMPLE_COUNT = 10;
 const CAPTURE_INTERVAL = 120;
 const normalizeLabel = (value) => value.trim().replace(/\s+/g, ' ').toLowerCase();
 
