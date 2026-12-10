@@ -23,6 +23,11 @@ test('matching falls back when the examples do not distinguish two letters', () 
   assert.equal(predictCalibratedLetter(hand('y'), { ...examples, C: examples.B }), null);
 });
 
+test('training-only mode does not call the original model for an ambiguous pose', () => {
+  const ambiguous = { ...examples, C: examples.B };
+  assert.equal(predictFingerspelling({}, hand('y'), { Right: ambiguous }, false), null);
+});
+
 test('motion training recognizes a learned path and rejects a stationary hand', () => {
   const path = (direction) => Array.from({ length: 23 }, (_, i) => ({
     time: i * 50,

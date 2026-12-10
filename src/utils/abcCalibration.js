@@ -4,6 +4,7 @@ import { normalizedDistance } from './classifier.js';
 export const ALPHABET = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
 export const isMotionLetter = (letter) => letter === 'J' || letter === 'Z';
 export const TAKES_PER_LETTER = 3;
+export const MAX_TAKES_PER_LETTER = 12;
 export const MOTION_WINDOW = 1100;
 const STORAGE_KEY = 'asl-fingerspelling-abc-v1';
 
@@ -30,15 +31,15 @@ export function predictCalibratedLetter(hand, examples) {
     const takes = examples[word];
     if (!Array.isArray(takes) || takes.length < TAKES_PER_LETTER) return { word, distance: Infinity };
     const distances = takes.map((take) => normalizedDistance(vector, take)).sort((a, b) => a - b);
-    return { word, distance: (distances[0] + distances[1]) / 2 };
+    return { word, distance: distances[0] * 0.7 + distances[1] * 0.3 };
   }).sort((a, b) => a.distance - b.distance);
   const [best, second] = scores;
   if (best.distance > 0.085 || second.distance - best.distance < 0.025) return null;
   return { id: best.word, word: best.word };
 }
 
-export function predictFingerspelling(model, hand, profiles) {
-  return predictCalibratedLetter(hand, profiles[hand.handedness]) || (model && predictLetter(model, hand.landmarks));
+export function predictFingerspelling(model, hand, profiles, allowOriginal = true) {
+  return predictCalibratedLetter(hand, profiles[hand.handedness]) || (allowOriginal && model ? predictLetter(model, hand.landmarks) : null);
 }
 
 export function motionSignature(frames, letter) {

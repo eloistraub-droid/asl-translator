@@ -13,6 +13,7 @@ export default function FingerspellingTranslator() {
   const [modelReady, setModelReady] = useState(false);
   const [profiles] = useState(loadCalibration);
   const [useTraining, setUseTraining] = useState(true);
+  const [allowOriginal, setAllowOriginal] = useState(false);
   const [motionMode, setMotionMode] = useState(false);
   const model = useRef(null);
   const stability = useRef(createStabilityTracker(8));
@@ -56,7 +57,8 @@ export default function FingerspellingTranslator() {
       }
       return;
     }
-    const match = hand ? predictFingerspelling(model.current, hand, useTraining ? profiles : {}) : null;
+    const hasTraining = hand && useTraining && profiles[hand.handedness];
+    const match = hand ? predictFingerspelling(model.current, hand, useTraining ? profiles : {}, !hasTraining || allowOriginal) : null;
     setLetter(match?.word || '');
     const emitted = stability.current.update(match);
     if (emitted) setText((current) => current + emitted);
@@ -75,6 +77,10 @@ export default function FingerspellingTranslator() {
         resetRecognition();
       }} />
       Use my letter training
+    </label>}
+    {Object.keys(profiles).length > 0 && useTraining && !motionMode && <label className="mode-note training-toggle">
+      <input type="checkbox" checked={allowOriginal} onChange={(event) => { setAllowOriginal(event.target.checked); resetRecognition(); }} />
+      Use original guesses when my training has no match
     </label>}
     {hasMotionTraining && useTraining && <label className="mode-note training-toggle">
       <input type="checkbox" checked={motionMode} onChange={(event) => { setMotionMode(event.target.checked); resetRecognition(); }} />
