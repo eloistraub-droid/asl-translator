@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 const WASM_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.3.0/wasm';
 const MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
 const COLORS = { Right: '#EF4444', Left: '#3B82F6' };
+const FINGERTIPS = new Set([4, 8, 12, 16, 20]);
 
 function drawHands(canvas, video, hands, connections) {
   if (!canvas || !video.videoWidth || !video.videoHeight) return;
@@ -12,11 +13,12 @@ function drawHands(canvas, video, hands, connections) {
   }
   const ctx = canvas.getContext('2d');
   ctx.clearRect(0, 0, canvas.width, canvas.height);
+  const lineWidth = Math.max(1, canvas.width / 480);
+  ctx.lineWidth = lineWidth;
   for (const hand of hands) {
     const color = COLORS[hand.handedness] || '#ffffff';
     ctx.strokeStyle = color;
     ctx.fillStyle = color;
-    ctx.lineWidth = Math.max(3, canvas.width / 240);
     for (const { start, end } of connections) {
       const a = hand.landmarks[start];
       const b = hand.landmarks[end];
@@ -26,8 +28,9 @@ function drawHands(canvas, video, hands, connections) {
       ctx.stroke();
     }
     hand.landmarks.forEach((point, index) => {
+      const radius = lineWidth * (FINGERTIPS.has(index) ? 1.6 : 1);
       ctx.beginPath();
-      ctx.arc(point.x * canvas.width, point.y * canvas.height, [4, 8, 12, 16, 20].includes(index) ? 7 : 4, 0, Math.PI * 2);
+      ctx.arc(point.x * canvas.width, point.y * canvas.height, radius, 0, Math.PI * 2);
       ctx.fill();
     });
   }
