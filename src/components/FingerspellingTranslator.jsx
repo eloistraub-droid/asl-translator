@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createStabilityTracker } from '../utils/classifier.js';
 import { loadAlphabetModel } from '../utils/alphabetModel.js';
-import { MOTION_WINDOW, loadCalibration, predictFingerspelling, predictMotionLetter } from '../utils/abcCalibration.js';
+import { MOTION_WINDOW, TAKES_PER_LETTER, isMotionLetter, loadCalibration, predictFingerspelling, predictMotionLetter } from '../utils/abcCalibration.js';
 import { useHandTracker } from '../utils/handTracker.js';
 import CameraStage from './CameraStage.jsx';
 
@@ -18,7 +18,8 @@ export default function FingerspellingTranslator() {
   const model = useRef(null);
   const stability = useRef(createStabilityTracker(8));
   const motion = useRef({ frames: [], detected: null });
-  const hasMotionTraining = Object.values(profiles).some((profile) => profile.J?.length || profile.Z?.length);
+  const hasMotionTraining = Object.values(profiles).some((profile) =>
+    ['J', 'Z'].some((key) => profile[key]?.length >= TAKES_PER_LETTER));
 
   function resetRecognition() {
     stability.current.reset();
@@ -57,7 +58,9 @@ export default function FingerspellingTranslator() {
       }
       return;
     }
-    const hasTraining = hand && useTraining && profiles[hand.handedness];
+    const hasTraining = hand && useTraining && Object.entries(profiles[hand.handedness] || {}).some(
+      ([key, takes]) => !isMotionLetter(key) && takes.length >= TAKES_PER_LETTER,
+    );
     const match = hand ? predictFingerspelling(model.current, hand, useTraining ? profiles : {}, !hasTraining || allowOriginal) : null;
     setLetter(match?.word || '');
     const emitted = stability.current.update(match);

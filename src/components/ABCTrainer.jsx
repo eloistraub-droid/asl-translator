@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { loadAlphabetModel, normalizeAlphabetHand, predictLetter } from '../utils/alphabetModel.js';
+import { loadAlphabetModel, predictLetter } from '../utils/alphabetModel.js';
 import {
   ALPHABET, MAX_TAKES_PER_LETTER, MOTION_WINDOW, TAKES_PER_LETTER, isMotionLetter, loadCalibration,
-  motionSignature, predictCalibratedLetter, predictMotionLetter, saveCalibration,
+  makePracticeRound, motionSignature, predictCalibratedLetter, predictMotionLetter, saveCalibration, summarizeStillTake,
 } from '../utils/abcCalibration.js';
 import { useHandTracker } from '../utils/handTracker.js';
 import CameraStage from './CameraStage.jsx';
@@ -15,6 +15,7 @@ export default function ABCTrainer({ onBack, onSaved }) {
   const [letter, setLetter] = useState('A');
   const [result, setResult] = useState(null);
   const [testQueue, setTestQueue] = useState(null);
+  const [practice, setPractice] = useState(null);
   const [report, setReport] = useState({});
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState('');
@@ -26,9 +27,11 @@ export default function ABCTrainer({ onBack, onSaved }) {
   const examples = profiles[handedness] || {};
   const takes = examples[letter] || [];
   const trained = ALPHABET.filter((key) => examples[key]?.length >= TAKES_PER_LETTER);
+  const recorded = ALPHABET.filter((key) => examples[key]?.length > 0);
   const moving = isMotionLetter(letter);
   const guided = Boolean(testQueue?.length);
   const needsPractice = ALPHABET.filter((key) => key in report && report[key] !== key);
+  const practiceStep = practice?.steps[0];
 
   useEffect(() => () => clearTimeout(timer.current), []);
   useEffect(() => {
@@ -42,7 +45,13 @@ export default function ABCTrainer({ onBack, onSaved }) {
   const tracker = useHandTracker(cameraOn, (hands) => {
     const hand = hands.length === 1 && hands[0].handedness === handedness ? hands[0] : null;
     latest.current = hand && { hand, time: performance.now() };
-    if (recording.current && hand) recording.current.push(latest.current);
+    if (!recording.current) return;
+    if (!hand) {
+      if (!moving) recording.current.length = 0;
+      return;
+    }
+    const lastFrame = recording.current.at(-1);
+    if (!lastFrame || latest.current.time - lastFrame.time >= 40) recording.current.push(latest.current);
   });
 
   function updateTakes(nextTakes) {
@@ -64,9 +73,9 @@ export default function ABCTrainer({ onBack, onSaved }) {
       setPending(false);
       const frame = latest.current;
       const fresh = frame && performance.now() - frame.time < 250;
-      const sample = fresh && (moving ? motionSignature(frames, letter) : normalizeAlphabetHand(frame.hand.landmarks));
+      const sample = fresh && (moving ? motionSignature(frames, letter) : summarizeStillTake(frames));
       if (!sample) {
-        setMessage(moving ? 'The full motion was not captured. Keep one hand visible and trace the whole letter after Go.' : 'Keep your full selected hand in view and try again.');
+        setMessage(moving ? 'The full motion was not captured. Keep one hand visible and trace the whole letter after Go.' : 'I need a steady view for a moment. Keep your full hand in view and hold the letter until capture finishes.');
         return;
       }
       if (testing) {
@@ -77,6 +86,23 @@ export default function ABCTrainer({ onBack, onSaved }) {
         return;
       }
       updateTakes([...takes, sample]);
+      if (practiceStep) {
+        if (takes.length + 1 < practiceStep.target) {
+          setMessage(`Saved an example of ${letter}. Relax your hand and try the next pose.`);
+        } else {
+          const remaining = practice.steps.slice(1);
+          if (remaining.length) {
+            setPractice({ ...practice, steps: remaining });
+            setLetter(remaining[0].letter);
+            setMessage(`Finished ${letter}. Get ready for ${remaining[0].letter}.`);
+          } else {
+            setPractice(null);
+            startTest(practice.letters);
+            setMessage('Practice complete. Try fresh signs to test what the model learned.');
+          }
+        }
+        return;
+      }
       setMessage(takes.length + 1 === TAKES_PER_LETTER
         ? `${letter} is ready to test. You can also choose another letter.`
         : 'Example recorded. Relax your hand before the next attempt.');
@@ -89,8 +115,23 @@ export default function ABCTrainer({ onBack, onSaved }) {
         timer.current = setTimeout(finish, MOTION_WINDOW + 100);
       }, 1000);
     } else {
-      timer.current = setTimeout(finish, 1500);
+      timer.current = setTimeout(() => {
+        recording.current = [];
+        timer.current = setTimeout(finish, 500);
+      }, 1000);
     }
+  }
+
+  function startPractice(letters) {
+    const steps = makePracticeRound(examples, letters);
+    if (!steps.length) {
+      setMessage('These letters already have 30 examples each. Test them on fresh attempts.');
+      return;
+    }
+    setPractice({ steps, letters: steps.map((step) => step.letter) });
+    setLetter(steps[0].letter);
+    setResult(null);
+    setMessage('');
   }
 
   function startTest(letters) {
@@ -120,8 +161,8 @@ export default function ABCTrainer({ onBack, onSaved }) {
 
   function save() {
     try {
-      saveCalibration(handedness, Object.fromEntries(trained.map((key) => [key, examples[key]])));
-      onSaved(trained.length);
+      saveCalibration(handedness, Object.fromEntries(recorded.map((key) => [key, examples[key]])));
+      onSaved(recorded.length);
     } catch {
       setMessage('This browser blocked storage. Enable site storage and try saving again.');
     }
@@ -129,7 +170,7 @@ export default function ABCTrainer({ onBack, onSaved }) {
 
   return <section className="workspace">
     <div className="section-heading">
-      <div><h1>Teach the model A–Z</h1><p>Record three examples per letter and test a fresh attempt. Save whenever a letter is ready. Training stays in this browser.</p></div>
+      <div><h1>Teach the model A–Z</h1><p>Collect up to {MAX_TAKES_PER_LETTER} examples per letter and test on fresh attempts. Training stays in this browser.</p></div>
       <button type="button" className="button secondary" onClick={onBack}>Back to Admin Studio</button>
     </div>
     <div className="admin-grid">
@@ -141,20 +182,29 @@ export default function ABCTrainer({ onBack, onSaved }) {
       </div>
       <div className="panel form-stack">
         <label>Which hand are you using?
-          <select value={handedness} disabled={pending || guided} onChange={(event) => { setHandedness(event.target.value); setResult(null); setTestQueue(null); setReport({}); setMessage(''); }}>
+          <select value={handedness} disabled={pending || guided || Boolean(practiceStep)} onChange={(event) => { setHandedness(event.target.value); setResult(null); setTestQueue(null); setReport({}); setMessage(''); }}>
             <option>Right</option><option>Left</option>
           </select>
         </label>
-        {!guided && <label>Which letter do you want to work on?
+        {!guided && !practiceStep && <label>Which letter do you want to work on?
           <select value={letter} disabled={pending} onChange={(event) => { setLetter(event.target.value); setResult(null); setMessage(''); }}>
             {ALPHABET.map((key) => <option key={key} value={key}>{key}{trained.includes(key) ? ' (trained)' : ''}</option>)}
           </select>
         </label>}
-        {!guided && <button type="button" className="button secondary" disabled={pending} onClick={() => startTest(ALPHABET)}>Start guided A–Z test</button>}
+        {!guided && !practiceStep && <>
+          <button type="button" className="button primary" disabled={pending} onClick={() => startPractice(ALPHABET)}>Start A–Z practice round</button>
+          <button type="button" className="button secondary" disabled={pending} onClick={() => startTest(ALPHABET)}>Start guided A–Z test</button>
+        </>}
         {guided && <p className="hint">{testQueue.length} letters left in this test.</p>}
         <h2>Can you show {letter}?</h2>
         <p className="hint">{takes.length} examples. {moving ? 'When you see Go, trace the full letter in about one second.' : 'Hold the letter steady. Change your angle slightly between examples.'}</p>
-        {result ? <>
+        {practiceStep ? <>
+          <p className="hint">{practice.steps.length} letters left. Take {takes.length - practiceStep.start + 1} of {practiceStep.target - practiceStep.start} for {letter}. {moving
+            ? 'Trace the same letter at a slightly different speed.'
+            : ['Use your usual signing angle.', 'Turn your wrist slightly.', 'Try holding your hand a little farther from the camera.'][(takes.length - practiceStep.start) % 3]}</p>
+          <button type="button" className="button primary" disabled={pending || tracker.status !== 'ready'} onClick={() => capture(false)}>Capture {letter}</button>
+          <button type="button" className="button ghost" disabled={pending} onClick={() => { setPractice(null); setMessage('Practice ended. You can save your progress.'); }}>End practice round</button>
+        </> : result ? <>
           <p className="hint">Target <strong>{letter}</strong>. Original guess <strong>{result.original}</strong>. With training <strong>{result.trained || 'No confident match'}</strong>.</p>
           <button type="button" className="button primary" onClick={() => confirmTest(false)}>Yes, I signed {letter}</button>
           {result.trained !== letter && <button type="button" className="button secondary" onClick={() => confirmTest(true)}>Yes, teach this example as {letter}</button>}
@@ -169,14 +219,15 @@ export default function ABCTrainer({ onBack, onSaved }) {
           }
         </>}
         {guided && <button type="button" className="button ghost" disabled={pending} onClick={() => { setTestQueue([]); setResult(null); setMessage(''); }}>End guided test</button>}
-        {!guided && testQueue && <div>
+        {!guided && !practiceStep && testQueue && <div>
           <p className="hint">{Object.entries(report).filter(([key, guess]) => key === guess).length} correct out of {Object.keys(report).length} tested.</p>
           {needsPractice.length > 0 && <>
             <p className="hint">Practice again: {needsPractice.map((key) => `${key} → ${report[key] || 'no match'}`).join(', ')}</p>
             <button type="button" className="button secondary" disabled={pending} onClick={() => startTest(needsPractice)}>Retest these letters</button>
+            <button type="button" className="button secondary" disabled={pending} onClick={() => startPractice(needsPractice)}>Collect more examples for these letters</button>
           </>}
         </div>}
-        <button type="button" className="button secondary" disabled={pending || !trained.length} onClick={save}>Save and return to Admin Studio</button>
+        <button type="button" className="button secondary" disabled={pending || !recorded.length} onClick={save}>Save and return to Admin Studio</button>
         <p className="hint">{trained.length} of 26 letters trained for your {handedness.toLowerCase()} hand.</p>
         {message && <p role="status" className="feedback">{message}</p>}
       </div>

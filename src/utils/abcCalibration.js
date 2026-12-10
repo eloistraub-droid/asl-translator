@@ -4,7 +4,8 @@ import { normalizedDistance } from './classifier.js';
 export const ALPHABET = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
 export const isMotionLetter = (letter) => letter === 'J' || letter === 'Z';
 export const TAKES_PER_LETTER = 3;
-export const MAX_TAKES_PER_LETTER = 12;
+export const MAX_TAKES_PER_LETTER = 30;
+export const PRACTICE_TAKES = 3;
 export const MOTION_WINDOW = 1100;
 const STORAGE_KEY = 'asl-fingerspelling-abc-v1';
 
@@ -20,6 +21,25 @@ export function saveCalibration(handedness, examples) {
   const profiles = loadCalibration();
   profiles[handedness] = { ...profiles[handedness], ...examples };
   localStorage.setItem(STORAGE_KEY, JSON.stringify(profiles));
+}
+
+export function summarizeStillTake(frames) {
+  const poses = frames.map(({ hand }) => normalizeAlphabetHand(hand.landmarks)).filter(Boolean);
+  if (poses.length < 4) return null;
+  // Use a real pose near the center of the burst and tolerate a few noisy frames.
+  const ranked = poses.map((pose) => {
+    const distances = poses.map((other) => normalizedDistance(pose, other)).sort((a, b) => a - b);
+    return { pose, spread: distances[Math.floor(poses.length * 0.75)] };
+  }).sort((a, b) => a.spread - b.spread);
+  return ranked[0].spread <= 0.065 ? ranked[0].pose : null;
+}
+
+export function makePracticeRound(examples, letters = ALPHABET) {
+  return letters.flatMap((letter) => {
+    const count = examples[letter]?.length || 0;
+    const remaining = Math.max(0, Math.min(PRACTICE_TAKES, MAX_TAKES_PER_LETTER - count));
+    return remaining ? [{ letter, target: count + remaining, start: count }] : [];
+  });
 }
 
 export function predictCalibratedLetter(hand, examples) {

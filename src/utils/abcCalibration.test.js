@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizeAlphabetHand } from './alphabetModel.js';
-import { motionSignature, predictCalibratedLetter, predictFingerspelling, predictMotionLetter } from './abcCalibration.js';
+import { makePracticeRound, motionSignature, predictCalibratedLetter, predictFingerspelling, predictMotionLetter, summarizeStillTake } from './abcCalibration.js';
 
 const hand = (axis, handedness = 'Right') => ({
   handedness,
@@ -14,6 +14,18 @@ const hand = (axis, handedness = 'Right') => ({
 const examples = Object.fromEntries(['A', 'B', 'C'].map((letter, i) => [
   letter, Array.from({ length: 3 }, () => normalizeAlphabetHand(hand('xyz'[i]).landmarks)),
 ]));
+
+test('practice rounds preserve prior counts and stop at the example limit', () => {
+  assert.deepEqual(makePracticeRound({ A: Array(29), B: Array(30) }, ['A', 'B', 'C']), [
+    { letter: 'A', start: 29, target: 30 }, { letter: 'C', start: 0, target: 3 },
+  ]);
+});
+
+test('steady capture keeps the typical frame and rejects a pose change', () => {
+  const burst = (axes) => [...axes].map((axis) => ({ hand: hand(axis) }));
+  assert.deepEqual(summarizeStillTake(burst('xxxxy')), examples.A[0]);
+  assert.equal(summarizeStillTake(burst('xxyy')), null);
+});
 
 test('a close example can supply the letter for the trained hand', () => {
   assert.equal(predictFingerspelling(null, hand('y'), { Right: examples })?.word, 'B');
