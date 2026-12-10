@@ -6,18 +6,22 @@ import CameraStage from './CameraStage.jsx';
 
 const SAMPLE_COUNT = 15;
 const CAPTURE_INTERVAL = 1000 / (SAMPLE_COUNT - 1);
+const normalizeLabel = (value) => value.trim().replace(/\s+/g, ' ').toLowerCase();
 
 export default function AdminTrainer({ signs, user, adminUid, configured }) {
   const [cameraOn, setCameraOn] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [word, setWord] = useState('');
+  const [search, setSearch] = useState('');
   const [samples, setSamples] = useState([]);
   const [handCount, setHandCount] = useState(0);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const captureRef = useRef(null);
   const isAdmin = Boolean(user && adminUid && user.uid === adminUid);
+  const duplicate = word.trim() ? signs.find((sign) => normalizeLabel(sign.word) === normalizeLabel(word)) : null;
+  const visibleSigns = signs.filter((sign) => normalizeLabel(sign.word).includes(normalizeLabel(search)));
 
   const tracker = useHandTracker(cameraOn && isAdmin, (hands) => {
     const capture = captureRef.current;
@@ -63,6 +67,10 @@ export default function AdminTrainer({ signs, user, adminUid, configured }) {
   async function submitSign(event) {
     event.preventDefault();
     if (!isAdmin || samples.length !== SAMPLE_COUNT || !word.trim()) return;
+    if (duplicate) {
+      setMessage(`“${duplicate.word}” is already saved. Delete it first if you want to re-record it.`);
+      return;
+    }
     setBusy(true);
     setMessage('Saving sign…');
     try {
@@ -101,9 +109,16 @@ export default function AdminTrainer({ signs, user, adminUid, configured }) {
       <div className="section-heading"><div><p className="eyebrow">TRAINING STUDIO</p><h1>Teach a new sign.</h1><p>Record a steady one- or two-hand sign, label it, and save it for everyone.</p></div><button className="button secondary" onClick={logout}>Sign out</button></div>
       <div className="admin-grid">
         <div><CameraStage tracker={tracker}><div className="capture-badge">{samples.length} / {SAMPLE_COUNT} frames</div></CameraStage><div className="toolbar"><button className={cameraOn ? 'button secondary' : 'button primary'} onClick={() => { setCameraOn((on) => !on); captureRef.current = null; setSamples([]); }}>{cameraOn ? 'Stop camera' : 'Start camera'}</button><button className="button primary" onClick={startCapture} disabled={tracker.status !== 'ready' || Boolean(captureRef.current)}>Record sign</button></div></div>
-        <div className="panel"><p className="eyebrow">STEP 02 / LABEL & SAVE</p><h2>What does it mean?</h2><form onSubmit={submitSign} className="form-stack"><label>English word or short phrase<input value={word} onChange={(event) => setWord(event.target.value)} maxLength={60} placeholder="e.g. Thank you" required /></label><p className="hint">Record {SAMPLE_COUNT} frames with the same number of hands. Keep both hands visible for two-hand signs.</p><button className="button primary" disabled={busy || samples.length !== SAMPLE_COUNT || !word.trim()}>Save sign to cloud</button></form>{message && <p className="feedback" role="status">{message}</p>}</div>
+        <div className="panel"><p className="eyebrow">STEP 02 / LABEL & SAVE</p><h2>What does it mean?</h2><form onSubmit={submitSign} className="form-stack"><label>English word or short phrase<input value={word} onChange={(event) => setWord(event.target.value)} maxLength={60} placeholder="e.g. Thank you" required /></label>{duplicate && <p className="duplicate-warning" role="alert">“{duplicate.word}” is already saved. Delete it before re-recording.</p>}<p className="hint">Record {SAMPLE_COUNT} frames with the same number of hands. Keep both hands visible for two-hand signs.</p><button className="button primary" disabled={busy || samples.length !== SAMPLE_COUNT || !word.trim() || Boolean(duplicate)}>Save sign to cloud</button></form>{message && <p className="feedback" role="status">{message}</p>}</div>
       </div>
-      <div className="vocabulary"><div><p className="eyebrow">MANAGE VOCABULARY</p><h2>Saved signs <span>{signs.length}</span></h2></div>{signs.length ? <div className="sign-table">{signs.map((sign) => <div className="sign-row" key={sign.id}><strong>{sign.word}</strong><span>{sign.handCount || 1} hand{sign.handCount === 2 ? 's' : ''} · {sign.samples?.length || 0} samples</span><button className="text-button" disabled={busy} onClick={() => removeSign(sign)}>Delete</button></div>)}</div> : <p>No signs saved yet.</p>}</div>
+      <div className="vocabulary">
+        <p className="eyebrow">MANAGE VOCABULARY</p>
+        <h2>Saved signs <span>{signs.length}</span></h2>
+        <label className="search-label">Search saved words or phrases
+          <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Type a word to check before recording" />
+        </label>
+        {visibleSigns.length ? <div className="sign-table">{visibleSigns.map((sign) => <div className="sign-row" key={sign.id}><strong>{sign.word}</strong><span>{sign.handCount || 1} hand{sign.handCount === 2 ? 's' : ''} · {sign.samples?.length || 0} samples</span><button className="text-button" disabled={busy} onClick={() => removeSign(sign)}>Delete</button></div>)}</div> : <p>{signs.length ? 'No saved signs match your search.' : 'No signs saved yet.'}</p>}
+      </div>
     </section>
   );
 }
