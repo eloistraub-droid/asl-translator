@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { deleteSign, login, logout, saveSign } from '../firebase.js';
-import { makeFeature } from '../utils/classifier.js';
+import { isMovingSign, makeFeature, motionVector } from '../utils/classifier.js';
 import { useHandTracker } from '../utils/handTracker.js';
 import CameraStage from './CameraStage.jsx';
 
@@ -15,6 +15,7 @@ export default function AdminTrainer({ signs, user, adminUid, configured }) {
   const [word, setWord] = useState('');
   const [search, setSearch] = useState('');
   const [samples, setSamples] = useState([]);
+  const [signType, setSignType] = useState('still');
   const [handCount, setHandCount] = useState(0);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -37,7 +38,8 @@ export default function AdminTrainer({ signs, user, adminUid, configured }) {
     if (!feature) return;
     if (capture.handCount && feature.handCount !== capture.handCount) return;
     capture.handCount = feature.handCount;
-    capture.vectors.push(feature.vector);
+    if (!capture.origin) capture.origin = feature;
+    capture.vectors.push(capture.type === 'moving' ? motionVector(feature, capture.origin) : feature.vector);
     setSamples([...capture.vectors]);
     setHandCount(feature.handCount);
     if (capture.vectors.length === SAMPLE_COUNT) {
@@ -61,7 +63,7 @@ export default function AdminTrainer({ signs, user, adminUid, configured }) {
     setSamples([]);
     setHandCount(0);
     setMessage('Hold your sign steady for about one second.');
-    captureRef.current = { started: performance.now(), vectors: [], handCount: 0 };
+    captureRef.current = { started: performance.now(), vectors: [], handCount: 0, type: signType, origin: null };
   }
 
   async function submitSign(event) {
@@ -109,7 +111,7 @@ export default function AdminTrainer({ signs, user, adminUid, configured }) {
       <div className="section-heading"><div><p className="eyebrow">TRAINING STUDIO</p><h1>Teach a new sign.</h1><p>Record a steady one- or two-hand sign, label it, and save it for everyone.</p></div><button className="button secondary" onClick={logout}>Sign out</button></div>
       <div className="admin-grid">
         <div><CameraStage tracker={tracker}><div className="capture-badge">{samples.length} / {SAMPLE_COUNT} frames</div></CameraStage><div className="toolbar"><button className={cameraOn ? 'button secondary' : 'button primary'} onClick={() => { setCameraOn((on) => !on); captureRef.current = null; setSamples([]); }}>{cameraOn ? 'Stop camera' : 'Start camera'}</button><button className="button primary" onClick={startCapture} disabled={tracker.status !== 'ready' || Boolean(captureRef.current)}>Record sign</button></div></div>
-        <div className="panel"><p className="eyebrow">STEP 02 / LABEL & SAVE</p><h2>What does it mean?</h2><form onSubmit={submitSign} className="form-stack"><label>English word or short phrase<input value={word} onChange={(event) => setWord(event.target.value)} maxLength={60} placeholder="e.g. Thank you" required /></label>{duplicate && <p className="duplicate-warning" role="alert">“{duplicate.word}” is already saved. Delete it before re-recording.</p>}<p className="hint">Record {SAMPLE_COUNT} frames with the same number of hands. Keep both hands visible for two-hand signs.</p><button className="button primary" disabled={busy || samples.length !== SAMPLE_COUNT || !word.trim() || Boolean(duplicate)}>Save sign to cloud</button></form>{message && <p className="feedback" role="status">{message}</p>}</div>
+        <div className="panel"><p className="eyebrow">STEP 02 / LABEL & SAVE</p><h2>What does it mean?</h2><div className="toolbar sign-type"><button type="button" className={signType === 'still' ? 'button secondary selected' : 'button ghost'} onClick={() => { captureRef.current = null; setSignType('still'); setSamples([]); }}>Still sign</button><button type="button" className={signType === 'moving' ? 'button secondary selected' : 'button ghost'} onClick={() => { captureRef.current = null; setSignType('moving'); setSamples([]); }}>Moving sign</button></div><form onSubmit={submitSign} className="form-stack"><label>English word or short phrase<input value={word} onChange={(event) => setWord(event.target.value)} maxLength={60} placeholder="e.g. Thank you" required /></label>{duplicate && <p className="duplicate-warning" role="alert">“{duplicate.word}” is already saved. Delete it before re-recording.</p>}<p className="hint">Choose the sign type before recording. Record {SAMPLE_COUNT} frames with the same number of hands. {signType === 'moving' ? 'Perform the full movement during the recording.' : 'Hold the hand shape steady.'}</p><button className="button primary" disabled={busy || samples.length !== SAMPLE_COUNT || !word.trim() || Boolean(duplicate)}>Save sign to cloud</button></form>{message && <p className="feedback" role="status">{message}</p>}</div>
       </div>
       <div className="vocabulary">
         <p className="eyebrow">MANAGE VOCABULARY</p>
@@ -117,7 +119,7 @@ export default function AdminTrainer({ signs, user, adminUid, configured }) {
         <label className="search-label">Search saved words or phrases
           <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Type a word to check before recording" />
         </label>
-        {visibleSigns.length ? <div className="sign-table">{visibleSigns.map((sign) => <div className="sign-row" key={sign.id}><strong>{sign.word}</strong><span>{sign.handCount || 1} hand{sign.handCount === 2 ? 's' : ''} · {sign.samples?.length || 0} samples</span><button className="text-button" disabled={busy} onClick={() => removeSign(sign)}>Delete</button></div>)}</div> : <p>{signs.length ? 'No saved signs match your search.' : 'No signs saved yet.'}</p>}
+        {visibleSigns.length ? <div className="sign-table">{visibleSigns.map((sign) => <div className="sign-row" key={sign.id}><strong>{sign.word}</strong><span>{isMovingSign(sign) ? 'Moving' : 'Still'} · {sign.handCount || 1} hand{sign.handCount === 2 ? 's' : ''} · {sign.samples?.length || 0} samples</span><button className="text-button" disabled={busy} onClick={() => removeSign(sign)}>Delete</button></div>)}</div> : <p>{signs.length ? 'No saved signs match your search.' : 'No signs saved yet.'}</p>}
       </div>
     </section>
   );

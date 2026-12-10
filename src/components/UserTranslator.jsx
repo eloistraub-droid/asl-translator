@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { classify, createStabilityTracker, makeFeature } from '../utils/classifier.js';
+import { classify, classifyMoving, createStabilityTracker, makeFeature, movingActivity } from '../utils/classifier.js';
 import { polishEnglish } from '../utils/grammarPolisher.js';
 import { useHandTracker } from '../utils/handTracker.js';
 import CameraStage from './CameraStage.jsx';
@@ -9,13 +9,34 @@ export default function UserTranslator({ signs }) {
   const [words, setWords] = useState([]);
   const [sentence, setSentence] = useState('');
   const stability = useRef(createStabilityTracker());
+  const motion = useRef({ frames: [], lastSample: 0, emitted: null });
   const signsRef = useRef(signs);
   signsRef.current = signs;
 
   const tracker = useHandTracker(cameraOn, (hands) => {
     const feature = makeFeature(hands);
-    const match = classify(feature, signsRef.current);
-    const word = stability.current.update(match);
+    if (!feature) {
+      motion.current = { frames: [], lastSample: 0, emitted: null };
+      stability.current.update(null);
+      return;
+    }
+    const now = performance.now();
+    if (now - motion.current.lastSample >= 70) {
+      motion.current.frames.push(feature);
+      if (motion.current.frames.length > 15) motion.current.frames.shift();
+      motion.current.lastSample = now;
+    }
+    const frames = motion.current.frames;
+    const movingMatch = classifyMoving(frames, signsRef.current);
+    if (movingMatch && motion.current.emitted !== movingMatch.id) {
+      motion.current.emitted = movingMatch.id;
+      stability.current.reset();
+      setWords((current) => [...current, movingMatch.word]);
+      return;
+    }
+    if (motion.current.emitted) { stability.current.update(null); return; }
+    const stillMatch = movingActivity(frames) < 0.3 ? classify(feature, signsRef.current) : null;
+    const word = stability.current.update(stillMatch);
     if (word) setWords((current) => [...current, word]);
   });
 
@@ -27,19 +48,21 @@ export default function UserTranslator({ signs }) {
   function removeLast() {
     setWords((current) => current.slice(0, -1));
     stability.current.reset();
+    motion.current = { frames: [], lastSample: 0, emitted: null };
   }
 
   function clear() {
     setWords([]);
     setSentence('');
     stability.current.reset();
+    motion.current = { frames: [], lastSample: 0, emitted: null };
   }
 
   return (
     <section className="workspace">
       <div className="section-heading">
-        <div><p className="eyebrow">LIVE TRANSLATOR</p><h1>Make your signs visible.</h1><p>Train a vocabulary, then sign one word at a time. Your video stays on this device.</p></div>
-        <button className={cameraOn ? 'button secondary' : 'button primary'} onClick={() => { setCameraOn((on) => !on); stability.current.reset(); }}>
+        <div><p className="eyebrow">LIVE TRANSLATOR</p><h1>Make your signs visible.</h1><p>Train still or moving signs in Admin studio, then sign one word at a time. Your video stays on this device.</p></div>
+        <button className={cameraOn ? 'button secondary' : 'button primary'} onClick={() => { setCameraOn((on) => !on); stability.current.reset(); motion.current = { frames: [], lastSample: 0, emitted: null }; }}>
           {cameraOn ? 'Stop camera' : 'Start camera'}
         </button>
       </div>

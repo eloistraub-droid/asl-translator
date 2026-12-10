@@ -1,6 +1,6 @@
 # Sign to Sentence
 
-A browser-based static ASL sign trainer and translator. MediaPipe detects hand landmarks locally in the browser; video frames are never sent to Firestore. Only the English labels and normalized landmark vectors are shared.
+A browser-based ASL sign trainer, fingerspelling reader, and translator. MediaPipe detects hand landmarks locally in the browser; video frames are never sent to Firestore. Only the English labels and normalized landmark vectors are shared.
 
 ## Run locally
 
@@ -15,9 +15,9 @@ The Firebase web app configuration and admin UID identify the project but are no
 
 ## Train and translate
 
-Open the admin studio at `https://eloistraub-droid.github.io/asl-translator/#admin` and sign in with the designated Firebase admin account. The public navigation does not show the admin link; Firestore rules enforce write access by admin UID even if someone opens the direct URL. In Admin studio, start the camera, hold a static sign with one or two hands, and click **Record sign**. The app collects 15 valid frames about 70 ms apart. Enter an English word or short phrase and save it. Public users automatically receive the shared dictionary and can start their own camera. Hold a sign steady for nine classified frames; move hands away before repeating the same sign. The bottom caption shows raw words and a locally polished English sentence after a two-second pause.
+Open the admin studio at `https://eloistraub-droid.github.io/asl-translator/#admin` and sign in with the designated Firebase admin account. The public navigation does not show the admin link; Firestore rules enforce write access by admin UID even if someone opens the direct URL. Choose **Still sign** or **Moving sign** before recording. For still signs, hold the hand shape steady; for moving signs, start the motion when recording begins and complete it within about one second. The app collects 15 frames, about 70 ms apart. Enter an English word or short phrase and save it. Both types use the existing 15-sample Firestore rule. Public users automatically receive the shared dictionary and can start their own camera. Pause between signs; the caption shows recognized words and a locally polished English sentence after a two-second pause.
 
-Recognition covers trained **static** signs. Moving signs, facial grammar, and full ASL translation are not supported. The local grammar rules improve a few common gloss patterns and otherwise apply basic capitalization and punctuation; they cannot guarantee a fluent translation. Camera access requires HTTPS or localhost. The MediaPipe model and WebAssembly runtime are downloaded from Google's model host and jsDelivr, while inference stays in the browser.
+**Fingerspell** uses a pretrained local neural network for 24 static ASL letters without Admin training. It does not recognize J or Z, which require motion. The model weights are downloaded from the MIT-licensed [Real-Time-Sign-Language-Recognition project](https://huggingface.co/spaces/salam0z/Real-Time-Sign-Language-Recognition) at a pinned revision; only the weights are downloaded, never camera images. The saved-sign translator uses three-nearest-example matching for still signs and sequence matching for moving signs. These features support a limited vocabulary and isolated signs. Facial grammar and full continuous ASL sentence translation are not supported; the local grammar rules cannot guarantee fluent translation. Camera access requires HTTPS or localhost. MediaPipe and its WebAssembly runtime are downloaded from Google's model host and jsDelivr, while inference stays in the browser.
 
 ## Verify and deploy
 
