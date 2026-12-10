@@ -35,6 +35,19 @@ test('matching falls back when the examples do not distinguish two letters', () 
   assert.equal(predictCalibratedLetter(hand('y'), { ...examples, C: examples.B }), null);
 });
 
+test('similar-letter training uses a consistent thumb difference between D and L', () => {
+  const pose = (thumb) => {
+    const example = hand('x');
+    example.landmarks[4].y = thumb;
+    return example;
+  };
+  const samples = (values) => values.map((thumb) => normalizeAlphabetHand(pose(thumb).landmarks));
+  const pair = { D: samples([0, 0.1, -0.1]), L: samples([2, 2.1, 1.9]) };
+  assert.equal(predictCalibratedLetter(pose(0), pair)?.word, 'D');
+  assert.equal(predictCalibratedLetter(pose(2), pair)?.word, 'L');
+  assert.equal(predictCalibratedLetter(pose(1), pair), null);
+});
+
 test('training-only mode does not call the original model for an ambiguous pose', () => {
   const ambiguous = { ...examples, C: examples.B };
   assert.equal(predictFingerspelling({}, hand('y'), { Right: ambiguous }, false), null);

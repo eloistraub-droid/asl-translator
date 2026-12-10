@@ -2,6 +2,7 @@ import { normalizeAlphabetHand, predictLetter } from './alphabetModel.js';
 import { normalizedDistance } from './classifier.js';
 
 export const ALPHABET = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
+export const CONFUSION_GROUPS = [['D', 'L'], ['H', 'C'], ['P', 'Q', 'N'], ['T', 'M']];
 export const isMotionLetter = (letter) => letter === 'J' || letter === 'Z';
 export const TAKES_PER_LETTER = 3;
 export const MAX_TAKES_PER_LETTER = 30;
@@ -42,6 +43,64 @@ export function makePracticeRound(examples, letters = ALPHABET) {
   });
 }
 
+const fingerTips = [4, 8, 12, 16, 20];
+const pairModels = new WeakMap();
+
+function handShape(vector) {
+  const gaps = fingerTips.flatMap((tip, index) => fingerTips.slice(index + 1).map((other) =>
+    Math.hypot(...[0, 1, 2].map((axis) => vector[tip * 3 + axis] - vector[other * 3 + axis]))));
+  return [...vector, ...gaps];
+}
+
+function profileStats(takes) {
+  const shapes = takes.map(handShape);
+  return shapes[0].map((_, index) => {
+    const values = shapes.map((shape) => shape[index]);
+    const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
+    const variance = values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / values.length;
+    return { mean, variance };
+  });
+}
+
+function getPairModels(examples) {
+  if (pairModels.has(examples)) return pairModels.get(examples);
+  const models = CONFUSION_GROUPS.flatMap((group) => {
+    const letters = group.filter((word) => examples[word]?.length >= TAKES_PER_LETTER);
+    const stats = Object.fromEntries(letters.map((word) => [word, profileStats(examples[word])]));
+    return letters.flatMap((first, i) => letters.slice(i + 1).map((second) => {
+      const features = stats[first].map((a, index) => {
+        const b = stats[second][index];
+        const scale = Math.sqrt(a.variance + b.variance + 0.03 ** 2);
+        return { index, a: a.mean, b: b.mean, scale, separation: Math.abs(a.mean - b.mean) / scale };
+      }).filter(({ separation }) => separation >= 1.5)
+        .sort((a, b) => b.separation - a.separation).slice(0, 8);
+      return { first, second, features };
+    }));
+  });
+  pairModels.set(examples, models);
+  return models;
+}
+
+function resolveSimilarLetters(vector, scores, examples, group) {
+  const shape = handShape(vector);
+  const candidates = group.filter((word) => scores.get(word) <= 0.085);
+  if (candidates.length < 2) return null;
+  const beaten = new Set();
+  const decisions = new Map(candidates.map((word) => [word, 0]));
+  for (const { first, second, features } of getPairModels(examples)) {
+    if (!decisions.has(first) || !decisions.has(second) || !features.length) continue;
+    const [a, b] = features.reduce(([left, right], feature) => {
+      const value = shape[feature.index];
+      return [left + Math.abs(value - feature.a) / feature.scale, right + Math.abs(value - feature.b) / feature.scale];
+    }, [0, 0]).map((total) => total / features.length);
+    if (Math.abs(a - b) < 0.65 || Math.min(a, b) > 2) continue;
+    const winner = a < b ? first : second;
+    beaten.add(a < b ? second : first);
+    decisions.set(winner, decisions.get(winner) + 1);
+  }
+  return candidates.find((word) => !beaten.has(word) && decisions.get(word) === candidates.length - 1) || null;
+}
+
 export function predictCalibratedLetter(hand, examples) {
   if (!examples) return null;
   const vector = normalizeAlphabetHand(hand.landmarks);
@@ -54,6 +113,12 @@ export function predictCalibratedLetter(hand, examples) {
     return { word, distance: distances[0] * 0.7 + distances[1] * 0.3 };
   }).sort((a, b) => a.distance - b.distance);
   const [best, second] = scores;
+  const group = CONFUSION_GROUPS.find((letters) => letters.includes(best.word) && letters.includes(second.word));
+  const outsideGroup = group && scores.find(({ word }) => !group.includes(word));
+  if (group && second.distance - best.distance < 0.035 && outsideGroup.distance - best.distance >= 0.025) {
+    const word = resolveSimilarLetters(vector, new Map(scores.map(({ word, distance }) => [word, distance])), examples, group);
+    if (word) return { id: word, word };
+  }
   if (best.distance > 0.085 || second.distance - best.distance < 0.025) return null;
   return { id: best.word, word: best.word };
 }

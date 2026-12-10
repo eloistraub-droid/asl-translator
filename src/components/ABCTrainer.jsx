@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { loadAlphabetModel, predictLetter } from '../utils/alphabetModel.js';
 import {
-  ALPHABET, MAX_TAKES_PER_LETTER, MOTION_WINDOW, TAKES_PER_LETTER, isMotionLetter, loadCalibration,
+  ALPHABET, CONFUSION_GROUPS, MAX_TAKES_PER_LETTER, MOTION_WINDOW, TAKES_PER_LETTER, isMotionLetter, loadCalibration,
   makePracticeRound, motionSignature, predictCalibratedLetter, predictMotionLetter, saveCalibration, summarizeStillTake,
 } from '../utils/abcCalibration.js';
 import { useHandTracker } from '../utils/handTracker.js';
 import CameraStage from './CameraStage.jsx';
 import MLCoach from './MLCoach.jsx';
+
+const SIMILAR_LETTERS = CONFUSION_GROUPS.flat();
 
 export default function ABCTrainer({ onBack, onSaved }) {
   const [handedness, setHandedness] = useState('Right');
@@ -194,6 +196,9 @@ export default function ABCTrainer({ onBack, onSaved }) {
         {!guided && !practiceStep && <>
           <button type="button" className="button primary" disabled={pending} onClick={() => startPractice(ALPHABET)}>Start A–Z practice round</button>
           <button type="button" className="button secondary" disabled={pending} onClick={() => startTest(ALPHABET)}>Start guided A–Z test</button>
+          <button type="button" className="button secondary" disabled={pending} onClick={() => startPractice(SIMILAR_LETTERS)}>Practice similar letters</button>
+          <button type="button" className="button ghost" disabled={pending} onClick={() => startTest(SIMILAR_LETTERS)}>Test similar letters</button>
+          <p className="hint">Similar letter practice covers D/L, H/C, P/Q/N, and T/M.</p>
         </>}
         {guided && <p className="hint">{testQueue.length} letters left in this test.</p>}
         <h2>Can you show {letter}?</h2>
