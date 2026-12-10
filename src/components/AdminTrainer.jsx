@@ -4,8 +4,8 @@ import { makeFeature } from '../utils/classifier.js';
 import { useHandTracker } from '../utils/handTracker.js';
 import CameraStage from './CameraStage.jsx';
 
-const SAMPLE_COUNT = 15;
-const CAPTURE_INTERVAL = 1000 / (SAMPLE_COUNT - 1);
+const SAMPLE_COUNT = 3;
+const CAPTURE_INTERVAL = 120;
 const normalizeLabel = (value) => value.trim().replace(/\s+/g, ' ').toLowerCase();
 
 export default function AdminTrainer({ signs, user, adminUid, configured }) {
@@ -60,7 +60,7 @@ export default function AdminTrainer({ signs, user, adminUid, configured }) {
   function startCapture() {
     setSamples([]);
     setHandCount(0);
-    setMessage('Hold your sign steady for about one second.');
+    setMessage('Hold your sign steady for a moment.');
     captureRef.current = { started: performance.now(), vectors: [], handCount: 0 };
   }
 
