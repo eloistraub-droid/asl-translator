@@ -65,7 +65,7 @@ export default function FingerspellingTranslator() {
     setLetter(match?.word || '');
     const emitted = stability.current.update(match);
     if (emitted) setText((current) => current + emitted);
-  });
+  }, { expectedHands: 1 });
 
   return <section className="workspace">
     <div className="section-heading"><div><p className="eyebrow">FINGERSPELLING ML</p><h1>Spell with your hand.</h1><p>Recognizes 24 static ASL letters without saved examples. Hold one letter steady, then lower your hand before repeating it.</p></div>

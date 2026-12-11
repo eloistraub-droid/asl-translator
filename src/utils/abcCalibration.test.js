@@ -64,4 +64,6 @@ test('motion training recognizes a learned path and rejects a stationary hand', 
   assert.equal(predictMotionLetter(path(1), training)?.word, 'J');
   assert.equal(predictMotionLetter(path(0), training), null);
   assert.equal(predictMotionLetter(path(-1), training), null);
+  const interrupted = path(1).filter(({ time }) => time <= 350 || time >= 700);
+  assert.equal(motionSignature(interrupted, 'J'), null);
 });

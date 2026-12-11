@@ -54,7 +54,7 @@ export default function ABCTrainer({ onBack, onSaved }) {
     }
     const lastFrame = recording.current.at(-1);
     if (!lastFrame || latest.current.time - lastFrame.time >= 40) recording.current.push(latest.current);
-  });
+  }, { expectedHands: 1, expectedSide: handedness });
 
   function updateTakes(nextTakes) {
     setProfiles((current) => ({
@@ -77,14 +77,16 @@ export default function ABCTrainer({ onBack, onSaved }) {
       const fresh = frame && performance.now() - frame.time < 250;
       const sample = fresh && (moving ? motionSignature(frames, letter) : summarizeStillTake(frames));
       if (!sample) {
-        setMessage(moving ? 'The full motion was not captured. Keep one hand visible and trace the whole letter after Go.' : 'I need a steady view for a moment. Keep your full hand in view and hold the letter until capture finishes.');
+        setMessage(!fresh ? 'I lost sight of your signing hand before the capture finished. Check the tracking message below the camera and try again.'
+          : moving ? 'I saw your hand, but the motion was too short or interrupted. Trace the whole letter after Go and keep it in view.'
+            : 'I saw your hand, but couldn’t capture a steady pose. Hold the letter until capture finishes.');
         return;
       }
       if (testing) {
         const original = !moving && model.current && predictLetter(model.current, frame.hand.landmarks);
         const trainedGuess = moving ? predictMotionLetter(frames, examples) : predictCalibratedLetter(frame.hand, examples);
         setResult({ original: moving ? 'Motion letter' : original?.word || 'No guess', trained: trainedGuess?.word || null, sample });
-        setMessage('Did you sign the requested letter?');
+        setMessage(trainedGuess ? 'Did you sign the requested letter?' : 'Your hand was tracked, but your trained examples had no confident match. Did you sign the requested letter?');
         return;
       }
       updateTakes([...takes, sample]);

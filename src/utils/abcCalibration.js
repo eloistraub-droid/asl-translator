@@ -129,6 +129,7 @@ export function predictFingerspelling(model, hand, profiles, allowOriginal = tru
 
 export function motionSignature(frames, letter) {
   if (frames.length < 8 || frames.at(-1).time - frames[0].time < MOTION_WINDOW * 0.7) return null;
+  if (frames.some((frame, index) => index > 0 && frame.time - frames[index - 1].time > 220)) return null;
   const tip = letter === 'J' ? 20 : 8;
   const first = frames[0];
   const origin = first.hand.landmarks[tip];

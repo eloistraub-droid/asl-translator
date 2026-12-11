@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { describeHandTracking } from './trackingFeedback.js';
 
 const WASM_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.3.0/wasm';
 const MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
@@ -36,13 +37,16 @@ function drawHands(canvas, video, hands, connections) {
   }
 }
 
-export function useHandTracker(enabled, onFrame) {
+export function useHandTracker(enabled, onFrame, { expectedHands, expectedSide } = {}) {
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
   const callbackRef = useRef(onFrame);
   const [status, setStatus] = useState('idle');
   const [error, setError] = useState('');
+  const [feedback, setFeedback] = useState('');
+  const feedbackOptions = useRef({});
   callbackRef.current = onFrame;
+  feedbackOptions.current = { expectedHands, expectedSide };
 
   useEffect(() => {
     if (!enabled) {
@@ -54,6 +58,11 @@ export function useHandTracker(enabled, onFrame) {
     let landmarker;
     let animation;
     let lastTime = -1;
+    let previousCount = 0;
+    let lastCountTime = -Infinity;
+    let lastFeedbackTime = -Infinity;
+    let pendingFeedback = '';
+    let pendingSince = 0;
     const video = videoRef.current;
     function dispose() {
       stream?.getTracks().forEach((track) => track.stop());
@@ -64,6 +73,7 @@ export function useHandTracker(enabled, onFrame) {
     }
     setStatus('loading');
     setError('');
+    setFeedback('');
 
     async function start() {
       try {
@@ -92,13 +102,30 @@ export function useHandTracker(enabled, onFrame) {
           if (cancelled) return;
           if (video.readyState >= 2 && video.currentTime !== lastTime) {
             lastTime = video.currentTime;
-            const result = landmarker.detectForVideo(video, performance.now());
+            const now = performance.now();
+            const result = landmarker.detectForVideo(video, now);
             // Detection uses the original camera frame. CSS mirrors video and canvas together.
             const hands = result.landmarks.map((landmarks, index) => ({
               landmarks,
               handedness: result.handedness?.[index]?.[0]?.categoryName || 'Unknown',
             }));
             drawHands(canvasRef.current, video, hands, HandLandmarker.HAND_CONNECTIONS);
+            if (now - lastCountTime > 2400) previousCount = 0;
+            if (hands.length >= previousCount) {
+              previousCount = hands.length;
+              lastCountTime = now;
+            }
+            if (now - lastFeedbackTime >= 100) {
+              lastFeedbackTime = now;
+              const { expectedHands, expectedSide } = feedbackOptions.current;
+              const next = describeHandTracking(hands, previousCount, expectedHands, expectedSide);
+              if (next !== pendingFeedback) {
+                pendingFeedback = next;
+                pendingSince = now;
+              } else if (now - pendingSince >= 250) {
+                setFeedback(next);
+              }
+            }
             callbackRef.current?.(hands);
           }
           animation = requestAnimationFrame(tick);
@@ -119,5 +146,5 @@ export function useHandTracker(enabled, onFrame) {
     };
   }, [enabled]);
 
-  return { videoRef, canvasRef, status, error };
+  return { videoRef, canvasRef, status, error, feedback };
 }
