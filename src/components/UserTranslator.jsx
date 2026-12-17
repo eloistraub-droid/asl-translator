@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { recognitionExamples } from '../utils/signGroups.js';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { classify, classifyMoving, createStabilityTracker, makeFeature, movingActivity } from '../utils/classifier.js';
 import { polishEnglish } from '../utils/grammarPolisher.js';
 import { useHandTracker } from '../utils/handTracker.js';
@@ -10,8 +11,9 @@ export default function UserTranslator({ signs }) {
   const [sentence, setSentence] = useState('');
   const stability = useRef(createStabilityTracker());
   const motion = useRef({ frames: [], lastSample: 0, emitted: null });
-  const signsRef = useRef(signs);
-  signsRef.current = signs;
+  const examples = useMemo(() => recognitionExamples(signs), [signs]);
+  const signsRef = useRef(examples);
+  signsRef.current = examples;
 
   const tracker = useHandTracker(cameraOn, (hands) => {
     const feature = makeFeature(hands);

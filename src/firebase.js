@@ -1,3 +1,4 @@
+import { groupRecordings } from './utils/signGroups.js';
 import { initializeApp } from 'firebase/app';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from 'firebase/auth';
 import { addDoc, collection, doc, getFirestore, onSnapshot, serverTimestamp, writeBatch } from 'firebase/firestore';
@@ -23,7 +24,7 @@ export function subscribeSigns(onSigns, onError) {
   return onSnapshot(collection(database, 'asl_signs'), (snapshot) => {
     const signs = snapshot.docs.map((entry) => ({ id: entry.id, ...entry.data() }));
     signs.sort((a, b) => a.word.localeCompare(b.word));
-    onSigns(signs);
+    onSigns(groupRecordings(signs));
   }, onError);
 }
 
